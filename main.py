@@ -78,8 +78,12 @@ def main() -> None:
     ap.add_argument("--mute", action="store_true", help="don't speak replies")
     ap.add_argument("--no-voice-lock", action="store_true",
                     help="hands-free: obey any voice even if a voiceprint is enrolled (see speaker.py)")
+    ap.add_argument("--strict", action="store_true",
+                    help="ask before every click, Return and Space, whatever the button says")
     ap.add_argument("--no-overlay", action="store_true", help="no on-screen status, ripples or drawings")
     args = ap.parse_args()
+    if args.strict and args.backend == "api":
+        ap.error("--strict needs the claude-code backend")
 
     if not check_permissions():
         print("Grant the permissions above, quit and reopen the terminal app, then run again.")
@@ -103,7 +107,8 @@ def main() -> None:
         backend_info = f"API · {agent.model} · fast mode {'on' if agent.fast else 'off'}"
     else:
         from cc_brain import ClaudeCodeAgent
-        agent = ClaudeCodeAgent(say, overlay, (comp.shot_w, comp.shot_h), effort=args.effort, model=args.model)
+        agent = ClaudeCodeAgent(say, overlay, (comp.shot_w, comp.shot_h), effort=args.effort,
+                                model=args.model, strict=args.strict)
         backend_info = f"Claude Code login · model {args.model or 'your default'}"
     abort = threading.Event()
     commands: queue.Queue[str] = queue.Queue()

@@ -19,7 +19,7 @@ from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 
 from computer import Computer  # noqa: E402
 from overlay_client import Overlay, shapes_to_logical  # noqa: E402
-from safety import ask_user  # noqa: E402
+from safety import QuestionOpen, ask_user  # noqa: E402
 
 comp = Computer()
 ov = Overlay.connect(os.environ.get("OVERLAY_SOCK"))
@@ -248,7 +248,10 @@ def confirm_with_user(action: str) -> str:
     outward-facing: sending a message or email, posting, submitting a form, deleting, accepting
     invites, changing account or security settings. Returns 'allowed' or 'denied'."""
     ov.status("acting", f"Confirm: {action[:90]}")
-    return "allowed" if ask_user(action) else "denied"
+    try:
+        return "allowed" if ask_user(action) else "denied"
+    except QuestionOpen:
+        return "denied: another question is still waiting for the user"
 
 
 if __name__ == "__main__":

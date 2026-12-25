@@ -136,8 +136,12 @@ If you already use Claude Code, paste the prompt from [SETUP_PROMPT.md](SETUP_PR
 
 ## Safety
 
-- **Confirm dialog.** Before anything irreversible or outward-facing (send, post, submit, delete), the agent shows a native dialog. Cancel is the default button and also the answer if you don't respond.
-- **Risky commands.** Shell commands like `rm`, `mv`, `kill`, `git push` and pipe-to-shell need your OK, and so do AppleScripts that delete, send or run shell commands. With the Claude Code backend, a hook shows the dialog; `sudo`, `dd`, `diskutil`, `shutdown` and `reboot` are blocked outright.
+- **Every action is checked.** With the default Claude Code backend, a [hook](https://code.claude.com/docs/en/hooks) sees each click, key press and shell command before it happens. Looking, scrolling and clicking controls that are clearly harmless go ahead. Send, Submit, Delete and similar show a native dialog, and so does anything the hook can't identify. If the hook crashes or times out, the action is blocked.
+- **Shell commands.** A short list runs by itself, such as opening an app or a web page. Everything else asks and shows the whole command. `sudo`, `security`, `dd`, `diskutil`, `shutdown` and similar are refused outright.
+- **Cancel is the default.** It is also the answer if you don't respond. Nothing else can happen while a question is open.
+- **Strict mode.** `./run.sh --strict` asks before every click, Return and Space. Use it where a wrong click matters, because the normal mode relies on what an app or page calls its own buttons, and a page can lie. Button names are only recognised in English.
+- **Log.** Each decision goes to `~/.mac-voice-agent/approvals.jsonl`. Text the agent types is not logged, only its length.
+- **API backend.** `--backend api` doesn't use the hook. It asks before a list of risky shell commands, and otherwise relies on Claude choosing to ask.
 - **Money and passwords.** The agent never moves money or buys anything. It stops and asks you to enter passwords and 2FA codes yourself.
 - **Privacy.** Screenshots of your screen (and a webcam photo, if you ask for one) are sent to Claude to decide the next step. Close windows with anything sensitive before you start.
 - **Your real Mac.** The agent works on your actual computer, not a sandbox. Watch it on anything important. Text on web pages and in emails can try to steer it.
@@ -164,9 +168,12 @@ If you already use Claude Code, paste the prompt from [SETUP_PROMPT.md](SETUP_PR
 - `voice.py`: microphone recording, mlx-whisper speech to text, spoken replies with `say`
 - `cc_brain.py`: Claude Code backend (one warm headless session; resumes after an interrupt)
 - `mac_mcp.py`: MCP server with the Mac tools that Claude Code calls (screenshot, click, type, annotate…)
-- `confirm_hook.py`: Claude Code hook that shows the confirm dialog for risky shell commands
+- `confirm_hook.py`: Claude Code hook that runs before every action
+- `policy.py`: the rules, which actions run, ask or are refused
+- `screen.py`: what is under the pointer or in focus, from macOS Accessibility
+- `geometry.py`: screenshot pixels to screen points
 - `brain.py`: API backend (agent loop, native computer-use tool, fallbacks)
-- `safety.py`: which commands need a yes, and the dialog
+- `safety.py`: the confirm dialog, and the API backend's list of risky commands
 - `overlay.py`: the overlay window (a separate process, so it can't freeze the agent)
 - `overlay_client.py`: sends drawing commands to the overlay
 - `computer.py`: screenshots, coordinate scaling (Retina → screenshot → points), mouse and keyboard
@@ -197,7 +204,7 @@ No audio leaves your Mac: Whisper transcribes it locally. The transcribed text a
 Filler words and looping music transcripts are ignored. For full protection, enroll your voice once (about 45 s) and it drops any speech that doesn't match you. See [Optional: obey only your voice](#optional-obey-only-your-voice).
 
 **Will it send emails or delete files without asking?**
-No. Anything irreversible or outward-facing (send, post, submit, delete) shows a native confirm dialog first, with Cancel as the default. See [Safety](#safety).
+It asks first. Buttons like Send, Submit and Delete, and anything the check can't identify, show a native dialog with Cancel as the default. See [Safety](#safety).
 
 **Does it understand languages other than English?**
 Yes. Run `./run.sh --lang auto` to detect the spoken language (Hindi and others).

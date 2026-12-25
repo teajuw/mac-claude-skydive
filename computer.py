@@ -17,7 +17,8 @@ import mss
 import pyautogui
 from PIL import Image
 
-SHOT_LONG_EDGE = 1280  # docs: 1280-wide is the accuracy sweet spot for desktops
+from geometry import SHOT_LONG_EDGE, shot_size, to_logical
+
 JPEG_QUALITY = 70
 
 pyautogui.PAUSE = 0.02  # default 0.1 s between calls is the main source of lag
@@ -53,9 +54,7 @@ class ActionError(Exception):
 class Computer:
     def __init__(self) -> None:
         self.logical_w, self.logical_h = pyautogui.size()
-        scale = SHOT_LONG_EDGE / max(self.logical_w, self.logical_h)
-        self.shot_w = round(self.logical_w * min(scale, 1.0))
-        self.shot_h = round(self.logical_h * min(scale, 1.0))
+        self.shot_w, self.shot_h = shot_size(self.logical_w, self.logical_h)
         self._sct = mss.mss()
         self._last_capture: Image.Image | None = None
 
@@ -63,9 +62,7 @@ class Computer:
     def to_logical(self, xy) -> tuple[float, float]:
         if not (isinstance(xy, (list, tuple)) and len(xy) == 2):
             raise ActionError(f"coordinate must be [x, y], got {xy!r}")
-        x = min(max(float(xy[0]), 0), self.shot_w - 1)
-        y = min(max(float(xy[1]), 0), self.shot_h - 1)
-        return x * self.logical_w / self.shot_w, y * self.logical_h / self.shot_h
+        return to_logical(xy[0], xy[1], self.logical_w, self.logical_h)
 
     def to_shot(self, lx: float, ly: float) -> tuple[int, int]:
         return round(lx * self.shot_w / self.logical_w), round(ly * self.shot_h / self.logical_h)
