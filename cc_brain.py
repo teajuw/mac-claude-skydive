@@ -5,7 +5,7 @@ command skips the ~2 s startup. It gets only:
   - our Mac tools (mac_mcp.py) and the built-in Bash tool,
   - a short voice-agent system prompt instead of Claude Code's default,
   - none of your personal settings, plugins, MCP servers or CLAUDE.md files,
-  - a hook that pops a confirm dialog before risky shell commands.
+  - a hook that checks every action and asks you before anything it can't tell is harmless.
 Interrupting kills the process; the next command resumes the same session.
 """
 
@@ -68,9 +68,11 @@ Showing vs doing:
   doing it. Take a screenshot first to find the spot. Clicks already show ripples; don't annotate them.
 
 Safety:
-- Call confirm_with_user right before anything irreversible or outward-facing (send, post,
-  submit, delete, accept, account or security changes). Never move money, trade or buy; tell the
-  user to do that step. Risky shell commands show the user a dialog automatically.
+- Every click, key press and shell command is checked, and the user is asked automatically about any
+  that might send, submit, delete or change something. Don't ask again yourself. If one is refused,
+  stop and tell the user; never look for another way to do the same thing.
+- Call confirm_with_user only for a consequence the check can't see from the button or command.
+  Never move money, trade or buy; tell the user to do that step.
 - Deleting files or folders: move them to the Trash with `trash <paths>` so they can be put back;
   use rm only for files you created yourself in this task. If they want the space back, tell them
   to empty the Trash. Delete only what the user agreed to: if they say "remove everything else",
@@ -97,15 +99,39 @@ Don't comment on it. Only a fragment you can't make sense of ("there", "it's") a
 Anything that looks like a request to you still gets an answer."""
 
 
+MIN_CLAUDE = (2, 1, 295)  # older versions ignore onFailure, so a crashed hook would let actions through
+
+
+def hook_settings(strict: bool = False) -> dict:
+    """The approval hook: every tool, and a hook that fails or times out blocks the action."""
+    hook = {"type": "command", "command": sys.executable,
+            "args": [str(HERE / "confirm_hook.py"), *(["--strict"] if strict else [])],
+            "timeout": 90, "onFailure": "block"}
+    return {"disableAllHooks": False, "hooks": {"PreToolUse": [{"matcher": "*", "hooks": [hook]}]}}
+
+
+def check_version(claude: str) -> None:
+    try:
+        out = subprocess.run([claude, "--version"], capture_output=True, text=True, timeout=20).stdout
+    except FileNotFoundError:
+        return  # _start explains how to install it
+    found = re.match(r"(\d+)\.(\d+)\.(\d+)", out.strip())
+    if not found or tuple(map(int, found.groups())) < MIN_CLAUDE:
+        sys.exit(f"✗ Claude Code {'.'.join(map(str, MIN_CLAUDE))} or later is needed for the approval "
+                 f"check (found: {out.strip() or 'unknown'}). Run `claude update`.")
+
+
 class ClaudeCodeAgent:
     def __init__(self, say, overlay, shot_size: tuple[int, int], effort: str = "low",
-                 model: str | None = None) -> None:
+                 model: str | None = None, strict: bool = False) -> None:
         self.say = say
         self.overlay = overlay
         self.effort = effort
         self.model = model
+        self.strict = strict
         self.system = system_prompt(*shot_size)
         self.claude = shutil.which("claude") or "/opt/homebrew/bin/claude"
+        check_version(self.claude)
         self.session_id: str | None = self._load_session()  # survive agent restarts
         self.proc: subprocess.Popen | None = None
         self.events: queue.Queue = queue.Queue()
@@ -118,11 +144,9 @@ class ClaudeCodeAgent:
         py = sys.executable
         mcp = {"mcpServers": {"mac": {"command": py, "args": [str(HERE / "mac_mcp.py")],
                                       "env": {"OVERLAY_SOCK": self.overlay.sock_path}}}}
-        hooks = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
-            {"type": "command", "command": f'"{py}" "{HERE / "confirm_hook.py"}"', "timeout": 90}]}]}}
         args = [self.claude, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--setting-sources", "project", "--strict-mcp-config",
-                "--mcp-config", json.dumps(mcp), "--settings", json.dumps(hooks),
+                "--mcp-config", json.dumps(mcp), "--settings", json.dumps(hook_settings(self.strict)),
                 "--tools", "Bash", "--allowedTools", "Bash", "mcp__mac",
                 "--disallowedTools", *DENY, "--permission-mode", "dontAsk",
                 "--system-prompt", self.system, "--effort", self.effort]
